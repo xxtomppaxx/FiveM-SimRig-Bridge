@@ -685,7 +685,7 @@ namespace SimRigBridge
                                                     if (el.TryGetProperty("road", out var p4)) cfg.Road = p4.GetInt32();
                                                     if (el.TryGetProperty("steerAngle", out var p5)) cfg.SteerDeg = p5.GetInt32();
                                                     if (el.TryGetProperty("softlock", out var p6)) cfg.Softlock = p6.GetInt32();
-                                                    if (el.TryGetProperty("invFfb", out var p7)) cfg.InvFfb = p7.GetBoolean();
+                                                    if (el.TryGetProperty("invFfb", out var p7)) cfg.InvFfb = p7.GetBoolean(); if (el.TryGetProperty("spring", out var p8)) cfg.Spring = p8.GetInt32(); if (el.TryGetProperty("damper", out var p9)) cfg.Damper = p9.GetInt32(); if (el.TryGetProperty("invSpring", out var p10)) cfg.InvSpring = p10.GetBoolean();
                                                     SaveCfg();
                                                 }
                                             }
@@ -763,7 +763,7 @@ namespace SimRigBridge
                                         }
                                         string[] cmds;
                                         lock (pendingCmds) { cmds = pendingCmds.ToArray(); pendingCmds.Clear(); }
-                                        var respObj = new { active = true, steer = ReadAxis(cfg.Steer, true), throt = ReadAxis(cfg.Throt, false), brake = ReadAxis(cfg.Brake, false), clutch = ReadAxis(cfg.Clutch, false), hb = ReadAxis(cfg.Hb, false), cmds };
+                                        var respObj = new { active = true, steer = ReadAxis(cfg.Steer, true), throt = ReadAxis(cfg.Throt, false), brake = ReadAxis(cfg.Brake, false), clutch = ReadAxis(cfg.Clutch, false), hb = ReadAxis(cfg.Hb, false), cmds, cfg = new { gain = cfg.Gain, center = cfg.Center, spring = cfg.Spring, damper = cfg.Damper, minForce = cfg.MinForce, road = cfg.Road, steerAngle = cfg.SteerDeg, softlock = cfg.Softlock, invFfb = cfg.InvFfb, invSpring = cfg.InvSpring } };
                                         byte[] outBuf = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(respObj));
                                         await ws.SendAsync(new ArraySegment<byte>(outBuf), WebSocketMessageType.Text, true, CancellationToken.None);
                                     }
