@@ -1,4 +1,4 @@
-# FiveM SimRig FFB Bridge (v1.0.0)
+# FiveM SimRig FFB Bridge (v1.1.0)
 
 A full-featured **DirectInput & Force Feedback (FFB) bridge** for **FiveM (GTA V)**. Enables Direct Drive wheelbases (tested on [Sim-plicity SW20 V3 (20Nm Direct Drive Wheel)](https://sim-pli.city/products/sw20-v3-20nm-direct-drive-wheel)), multi-USB pedals, analog handbrakes, and H-pattern / sequential shifters with real-time telemetry-driven Force Feedback and an in-game `F10` tuning menu.
 
@@ -19,6 +19,15 @@ A full-featured **DirectInput & Force Feedback (FFB) bridge** for **FiveM (GTA V
         ▼
 [FiveM NUI (html/index.html)] ◄──► [FiveM Client (client.lua)]
 ```
+
+## Changelog
+
+### v1.1.0
+- **Zero-Lag NUI Input Pipeline:** Added async queue lock (`!busy`) to prevent Chromium NUI buffer congestion.
+- **No Reverse-on-Brake in Manual Mode:** Prevented GTA V from engaging reverse gear when braking at low speeds or backwards after a spin (`R` gear required to reverse).
+- **Speed-Compensated Steering & F10 Angle Scaling:** Counteracts GTA V high-speed steering damping and links the F10 steering angle slider directly to steering ratio.
+- **4-Wheel Road Surface Telemetry:** Measures individual suspension travel across all 4 wheels so road bumps and curbs remain active while cornering.
+- **Off-Road Braking & Tilt Protection:** Added velocity-aligned ABS braking assistance on loose surfaces and airborne/roll cutoffs.
 
 ## Installation
 
