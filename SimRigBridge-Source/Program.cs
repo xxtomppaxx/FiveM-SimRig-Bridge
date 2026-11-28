@@ -702,7 +702,7 @@ namespace SimRigBridge
                                             float springPct = cfg.Spring / 100f;
                                             float damperPct = cfg.Damper / 100f;
                                             float softlockPct = cfg.Softlock / 100f;
-                                            float rf = (cfg.Road / 100f) * 3500f;
+                                            float rf = (cfg.Road / 100f) * 4600f;
 
                                             float safeLat = Math.Clamp(d.lateral, -2.0f, 2.0f);
                                             float safeBump = Math.Clamp(d.bump, -1.0f, 1.0f);
@@ -720,12 +720,12 @@ namespace SimRigBridge
                                             // 3) ConstantForce: kaarre-G-voimat + tienpinnan töyssyt ja luistovärinä
                                             float rawSteerCenter = ReadRawSteer();
                                             float absSteerCenter = Math.Abs(rawSteerCenter);
-                                            float minBoost = (absSteerCenter > 0.002f) ? (cfg.MinForce / 100f) * 5500f * centerPct : 0f;
-                                            float centerSpring = (absSteerCenter > 0.002f) ? -Math.Sign(rawSteerCenter) * (minBoost + ((float)Math.Pow(absSteerCenter, 0.55) * 4400f * centerPct * (0.45f + 0.55f * speedNorm))) : 0f;
+                                            float minRamp = Math.Clamp((absSteerCenter - 0.002f) / 0.020f, 0f, 1f); float minBoost = minRamp * (cfg.MinForce / 100f) * 5200f * centerPct;
+                                            float gripLoad = Math.Clamp(1.25f - (d.skid * 0.45f), 0.30f, 1.0f); float centerSpring = (absSteerCenter > 0.002f) ? -Math.Sign(rawSteerCenter) * (minBoost + ((float)Math.Pow(absSteerCenter, 0.55) * 5200f * centerPct * (0.40f + 0.75f * speedNorm * gripLoad))) : 0f;
                                             float latForce = (-safeLat * (2400f + 1600f * speedNorm) * centerPct) + centerSpring;
                                             float skidVib = (d.skid > 1.2f) ? (float)Math.Sin(Environment.TickCount64 * 0.14) * Math.Min((d.skid - 1.2f) * 700f, 1500f) : 0f;
                                             float rpmVib = (d.speed < 3f) ? (float)Math.Sin(Environment.TickCount64 * 0.08 * (0.5f + d.rpm)) * 120f : 0f;
-                                            float roadForce = (safeBump * rf) + skidVib + rpmVib;
+                                            float roadForce = (safeBump * rf * (0.75f + 0.45f * speedNorm)) + skidVib + rpmVib;
 
                                             // Käännä vain pelin voimat InvFfb-asetuksen mukaan
                                             float gameForce = (latForce + roadForce) * g;
