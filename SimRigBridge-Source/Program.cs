@@ -737,7 +737,7 @@ namespace SimRigBridge
                                             float rawSteerCenter = ReadRawSteer();
                                             float absSteerCenter = Math.Abs(rawSteerCenter);
                                             float minRamp = Math.Clamp((absSteerCenter - 0.007f) / 0.033f, 0f, 1f); float minBoost = minRamp * (cfg.MinForce / 100f) * 5200f * centerPct;
-                                            float gripLoad = Math.Clamp(1.25f - (d.skid * 0.45f), 0.30f, 1.0f); float centerSpring = (absSteerCenter > 0.002f) ? -Math.Sign(rawSteerCenter) * (minBoost + ((float)Math.Pow(absSteerCenter, 0.55) * 5200f * centerPct * (0.40f + 0.75f * speedNorm * gripLoad))) : 0f;
+                                            float gripLoad = Math.Clamp(1.25f - (d.skid * 0.45f), 0.30f, 1.0f); float centerSpring = (absSteerCenter > 0.002f) ? -Math.Sign(rawSteerCenter) * (minBoost + ((float)Math.Pow(absSteerCenter, 0.55) * 7800f * centerPct * (0.45f + 1.15f * speedNorm * gripLoad))) : 0f;
                                             float latForce = (-safeLat * (2400f + 1600f * speedNorm) * centerPct) + centerSpring;
                                             float skidVib = (d.skid > 1.2f) ? (float)Math.Sin(Environment.TickCount64 * 0.14) * Math.Min((d.skid - 1.2f) * 700f, 1500f) : 0f;
                                             float rpmVib = (d.speed < 3f) ? (float)Math.Sin(Environment.TickCount64 * 0.08 * (0.5f + d.rpm)) * 120f : 0f;
