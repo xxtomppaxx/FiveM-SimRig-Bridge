@@ -1,7 +1,7 @@
 name: Build and Release SimRigBridge
 on:
   push:
-    branches: [ main ]
+    branches: [ main, feature/ffb-overhaul-v2 ]
     tags: [ 'v*' ]
   workflow_dispatch:
 permissions:
