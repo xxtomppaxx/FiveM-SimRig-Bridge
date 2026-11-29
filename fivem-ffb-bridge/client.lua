@@ -16,7 +16,6 @@ RegisterCommand("gear_n", function() manualMode = true; targetGear = -1 end, fal
 for i = 1, 6 do RegisterCommand("gear_" .. i, function() manualMode = true; targetGear = i end, false) end
 RegisterNUICallback("input", function(d, cb) inp = d; if d.cmds then for _, c in ipairs(d.cmds) do ExecuteCommand(c) end end; cb("ok") end)
 local lastTel, c0, c1, c2, c3 = 0, 0.0, 0.0, 0.0, 0.0
-local restW0, restW1, restW2, restW3 = nil, nil, nil, nil
 CreateThread(function()
     while true do
         local p = PlayerPedId(); local v = GetVehiclePedIsIn(p, false)
@@ -83,38 +82,15 @@ CreateThread(function()
                     if clutch > 0.75 then SetVehicleCurrentRpm(v, 0.2 + (inp.throt * 0.8)) end
                 end
             end
-                        local now = GetGameTimer()
+            local now = GetGameTimer()
             if now - lastTel >= 16 then
                 lastTel = now
                 local vel, fwd = GetEntityVelocity(v), GetEntityForwardVector(v)
                 local w0,w1,w2,w3 = num(GetVehicleWheelSuspensionCompression(v,0)), num(GetVehicleWheelSuspensionCompression(v,1)), num(GetVehicleWheelSuspensionCompression(v,2)), num(GetVehicleWheelSuspensionCompression(v,3))
-                local spd = GetEntitySpeed(v)
-                if spd < 0.5 and not IsEntityInAir(v) and restW0 == nil then
-                    restW0, restW1, restW2, restW3 = w0, w1, w2, w3
-                end
-                local fLoad = ((w0 - (restW0 or w0)) + (w1 - (restW1 or w1))) * 0.5
-                local fDiff = (w0 - (restW0 or w0)) - (w1 - (restW1 or w1))
-                local m0, m1, m2, m3 = GetVehicleWheelSurfaceMaterial(v,0), GetVehicleWheelSurfaceMaterial(v,1), GetVehicleWheelSurfaceMaterial(v,2), GetVehicleWheelSurfaceMaterial(v,3)
-                local curb = 0.0
-                if m0 == 64 or m0 == 65 or m1 == 64 or m1 == 65 or m2 == 64 or m2 == 65 or m3 == 64 or m3 == 65 then
-                    curb = 1.0
-                elseif m0 ~= m1 or m2 ~= m3 then
-                    curb = 0.6
-                end
-                local skidF = (num(GetVehicleWheelTractionVectorLength(v,0)) + num(GetVehicleWheelTractionVectorLength(v,1))) * 0.5
-                local skidR = (num(GetVehicleWheelTractionVectorLength(v,2)) + num(GetVehicleWheelTractionVectorLength(v,3))) * 0.5
-                local velX, velY = vel.x, vel.y
-                local fwdX, fwdY = fwd.x, fwd.y
-                local speedMag = math.sqrt(velX*velX + velY*velY)
-                local slip = 0.0
-                if speedMag > 1.0 then
-                    local dot = (fwdX*velX + fwdY*velY) / speedMag
-                    dot = math.max(-1.0, math.min(1.0, dot))
-                    slip = math.acos(dot)
-                    local cross = fwdX*velY - fwdY*velX
-                    if cross < 0 then slip = -slip end
-                end
-                SendNUIMessage({type="telemetry", active=true, speed=num(spd), lateral=num((velX*fwdY)+(velY*-fwdX)), steer=num(GetVehicleSteeringAngle(v)), rpm=num(GetVehicleCurrentRpm(v)), gear=num(GetVehicleCurrentGear(v)), skidF=num(skidF), skidR=num(skidR), slip=num(slip), fLoad=num(fLoad), fDiff=num(fDiff), curb=num(curb), inAir=IsEntityInAir(v)})
+                local dSum = math.abs(w0-c0) + math.abs(w1-c1) + math.abs(w2-c2) + math.abs(w3-c3)
+                c0,c1,c2,c3 = w0,w1,w2,w3
+                local suspBump = (dSum > 0.008) and math.min(0.85, dSum * 24.0) or 0.0; local m0, m1 = GetVehicleWheelSurfaceMaterial(v, 0), GetVehicleWheelSurfaceMaterial(v, 1); local onCurb = (m0 == 64 or m0 == 65 or m1 == 64 or m1 == 65 or m0 ~= m1); local bumpVal = math.max(-1.0, math.min(1.0, suspBump + (onCurb and (math.sin(now * 0.45) * 0.65) or 0.0)))
+                SendNUIMessage({type="telemetry", active=true, speed=num(GetEntitySpeed(v)), lateral=num((vel.x*fwd.y)+(vel.y*-fwd.x)), steer=num(GetVehicleSteeringAngle(v)), rpm=num(GetVehicleCurrentRpm(v)), gear=num(GetVehicleCurrentGear(v)), skid=num(GetVehicleWheelTractionVectorLength(v,0))+num(GetVehicleWheelTractionVectorLength(v,2)), inAir=IsEntityInAir(v), bump=num(bumpVal)})
             end
             Wait(0)
         else lastVeh = 0; SendNUIMessage({type="telemetry", active=false}); Wait(250) end

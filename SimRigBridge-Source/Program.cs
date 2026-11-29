@@ -63,13 +63,9 @@ namespace SimRigBridge
         public float steer { get; set; }
         public float rpm { get; set; }
         public int gear { get; set; }
-        public float skidF { get; set; }
-        public float skidR { get; set; }
-        public float slip { get; set; }
-        public float fLoad { get; set; }
-        public float fDiff { get; set; }
-        public float curb { get; set; }
+        public float skid { get; set; }
         public bool inAir { get; set; }
+        public float bump { get; set; }
     }
 
     public class MainForm : Form
@@ -242,36 +238,33 @@ namespace SimRigBridge
             InitDevices();
             StartLoops();
 
-            new Thread(() =>
+            var ffbTimer = new System.Windows.Forms.Timer { Interval = 30 };
+            ffbTimer.Tick += (_, _) =>
             {
-                while (running)
+                if (!running || constEffect == null) return;
+                if (Environment.TickCount64 - lastTelemetryTick > 200)
                 {
-                    if (constEffect == null) { Thread.Sleep(50); continue; }
-                    if (Environment.TickCount64 - lastTelemetryTick > 200)
+                    if (effectsPlaying)
                     {
-                        if (effectsPlaying)
-                        {
-                            targetForce = 0;
-                            targetSpring = 0;
-                            targetDamper = 0;
-                            smoothForce = 0f;
-                            try { constEffect.Stop(); } catch { }
-                            try { springEffect?.Stop(); } catch { }
-                            try { damperEffect?.Stop(); } catch { }
-                            effectsPlaying = false;
-                        }
+                        targetForce = 0;
+                        targetSpring = 0;
+                        targetDamper = 0;
+                        smoothForce = 0f;
+                        try { constEffect.Stop(); } catch { }
+                        try { springEffect?.Stop(); } catch { }
+                        try { damperEffect?.Stop(); } catch { }
+                        effectsPlaying = false;
                     }
-                    else
-                    {
-                        UpdateEffects(targetForce, targetSpring, targetDamper);
-                    }
-                    Thread.Sleep(12); // ~83 Hz
+                    return;
                 }
-            }) { IsBackground = true }.Start();
+                UpdateEffects(targetForce, targetSpring, targetDamper);
+            };
+            ffbTimer.Start();
 
             FormClosing += (_, _) =>
             {
                 running = false;
+                ffbTimer.Stop();
                 try { activeWs?.Abort(); } catch { }
                 try { httpServer?.Stop(); httpServer?.Close(); } catch { }
                 if (effectsPlaying)
@@ -712,9 +705,7 @@ namespace SimRigBridge
                                             float rf = (cfg.Road / 100f) * 4600f;
 
                                             float safeLat = Math.Clamp(d.lateral, -2.0f, 2.0f);
-                                            float safeCurb = Math.Clamp(d.curb, 0f, 1f);
-                                            float safeFDiff = Math.Clamp(d.fDiff, -0.5f, 0.5f);
-                                            float safeFLoad = Math.Clamp(d.fLoad, -0.5f, 0.5f);
+                                            float safeBump = Math.Clamp(d.bump, -1.0f, 1.0f);
                                             float speedNorm = Math.Clamp(d.speed / 35f, 0f, 1f);
 
                                             // 1) Rautatason Spring: heti 0 mm:stä lähtevä keskitys (skaalautuu kääntösäteen mukaan)
@@ -729,18 +720,12 @@ namespace SimRigBridge
                                             // 3) ConstantForce: kaarre-G-voimat + tienpinnan töyssyt ja luistovärinä
                                             float rawSteerCenter = ReadRawSteer();
                                             float absSteerCenter = Math.Abs(rawSteerCenter);
-                                            float minRamp = Math.Clamp((absSteerCenter - 0.003f) / 0.015f, 0f, 1f); float minBoost = minRamp * (cfg.MinForce / 100f) * 5200f * centerPct * Math.Clamp(d.speed / 4.0f, 0f, 1f);
-                                            float gripLoad = Math.Clamp(1.25f - (d.skidR * 0.45f), 0.30f, 1.0f);
-                                            float oversteerLightening = 1.0f - Math.Clamp(d.skidR * 0.30f, 0f, 0.7f);
-                                            float slipTorque = -Math.Sign(d.slip) * Math.Min(Math.Abs(d.slip) * 1800f, 2500f) * oversteerLightening;
-                                            float understeerLightening = 1.0f - Math.Clamp(d.skidF * 0.25f, 0f, 0.5f);
-                                            float centerSpring = (absSteerCenter > 0.002f) ? -Math.Sign(rawSteerCenter) * (minBoost + ((float)Math.Pow(absSteerCenter, 0.85) * 5200f * centerPct * (0.40f + 0.75f * speedNorm * gripLoad))) * understeerLightening + slipTorque : 0f;
+                                            float minRamp = Math.Clamp((absSteerCenter - 0.002f) / 0.020f, 0f, 1f); float minBoost = minRamp * (cfg.MinForce / 100f) * 5200f * centerPct;
+                                            float gripLoad = Math.Clamp(1.25f - (d.skid * 0.45f), 0.30f, 1.0f); float centerSpring = (absSteerCenter > 0.002f) ? -Math.Sign(rawSteerCenter) * (minBoost + ((float)Math.Pow(absSteerCenter, 0.55) * 5200f * centerPct * (0.40f + 0.75f * speedNorm * gripLoad))) : 0f;
                                             float latForce = (-safeLat * (2400f + 1600f * speedNorm) * centerPct) + centerSpring;
-                                            float skidVib = (d.skidR > 1.2f) ? (float)Math.Sin(Environment.TickCount64 * 0.14) * Math.Min((d.skidR - 1.2f) * 700f, 1500f) : 0f;
-                                            float curbForce = safeCurb * rf * 0.5f;
-                                            float fDiffForce = safeFDiff * rf * 0.8f;
-                                            float fLoadForce = safeFLoad * rf * 0.4f;
-                                            float roadForce = curbForce + fDiffForce + fLoadForce + skidVib;
+                                            float skidVib = (d.skid > 1.2f) ? (float)Math.Sin(Environment.TickCount64 * 0.14) * Math.Min((d.skid - 1.2f) * 700f, 1500f) : 0f;
+                                            float rpmVib = (d.speed < 3f) ? (float)Math.Sin(Environment.TickCount64 * 0.08 * (0.5f + d.rpm)) * 120f : 0f;
+                                            float roadForce = (safeBump * rf * (0.75f + 0.45f * speedNorm)) + skidVib + rpmVib;
 
                                             // Käännä vain pelin voimat InvFfb-asetuksen mukaan
                                             float gameForce = (latForce + roadForce) * g;
