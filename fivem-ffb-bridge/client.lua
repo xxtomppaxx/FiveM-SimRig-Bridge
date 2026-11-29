@@ -39,11 +39,38 @@ CreateThread(function()
                     SetControlNormal(0, 59, padSt)
                 end
                 if inp.throt > 0.02 and inp.brake <= 0.02 then
-                    SetControlNormal(0, 71, inp.throt)
+                    local fwdSpd = GetEntitySpeed(v) * 3.6 -- km/h
+                    local throtScale = 1.0
+                    local forceScale = 1.0
+                    
+                    -- Määritetään vaihteen "heräämisnopeus" (km/h)
+                    -- 1. vaihde: herää heti (0 km/h)
+                    -- 2. vaihde: 20 km/h, 3: 40, 4: 60, 5: 80, 6: 100
+                    local gearWakeSpeed = {0, 20, 40, 60, 80, 100}
+                    local wakeSpd = gearWakeSpeed[targetGear] or 0
+                    
+                    if targetGear >= 1 and targetGear <= 6 then
+                        if fwdSpd < wakeSpd then
+                            -- Auto on "liian hitaassa" vauhdissa tälle vaihteelle -> tukehdutetaan kaasua
+                            local deficit = wakeSpd - fwdSpd
+                            local scaleFactor = math.max(0.05, 1.0 - (deficit / wakeSpd))
+                            throtScale = scaleFactor * 0.3 -- Max 30% kaasusta, jos täysi puute
+                            forceScale = scaleFactor * 0.1 -- Max 10% työnnöstä
+                        else
+                            -- Auto on tarpeeksi kovassa vauhdissa -> täysi kaasu sallitaan
+                            throtScale = 1.0
+                            forceScale = 1.0
+                        end
+                    end
+                    
+                    -- Syötetään skaalattu kaasu pelille
+                    SetControlNormal(0, 71, inp.throt * throtScale)
+                    
+                    -- Syötetään skaalattu ApplyForce
                     if IsVehicleOnAllWheels(v) and not IsEntityInAir(v) and math.abs(GetEntityRoll(v)) < 25.0 and math.abs(GetEntityPitch(v)) < 25.0 and hbVal <= 0.05 and (inp.clutch or 0) < 0.7 and targetGear ~= -1 then
                         local d = (targetGear == 0) and -1.0 or 1.0
                         local steerDamp = math.max(0.25, 1.0 - math.abs(st) * 0.75)
-                        ApplyForceToEntityCenterOfMass(v, 1, 0.0, d * inp.throt * 0.28 * steerDamp, 0.0, false, true, true, false)
+                        ApplyForceToEntityCenterOfMass(v, 1, 0.0, d * inp.throt * 0.28 * steerDamp * forceScale, 0.0, false, true, true, false)
                     end
                 end
                 if inp.brake > 0.02 then
