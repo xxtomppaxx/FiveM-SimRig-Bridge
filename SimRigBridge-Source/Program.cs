@@ -708,12 +708,14 @@ namespace SimRigBridge
                                             catch { }
                                             continue;
                                         }
-                                        var d = string.IsNullOrWhiteSpace(body) ? new TelemetryData() : (JsonSerializer.Deserialize<TelemetryData>(body) ?? new());
+                                        TelemetryData d;
+                                        try { d = string.IsNullOrWhiteSpace(body) ? new TelemetryData() : (JsonSerializer.Deserialize<TelemetryData>(body) ?? new()); }
+                                        catch (Exception jex) { LogDbg("JSON_ERR: " + jex.Message + " | BODY: " + body); continue; }
 
-                                        if (d.active && !d.inAir)
+                                        if (d.active)
                                         {
                                             lastTelemetryTick = Environment.TickCount64;
-                                            float g = cfg.Gain / 100f;
+                                            float airMult = d.inAir ? 0.15f : 1.0f; float g = (cfg.Gain / 100f) * airMult;
                                             float centerPct = cfg.Center / 100f;
                                             float springPct = cfg.Spring / 100f;
                                             float damperPct = cfg.Damper / 100f;
@@ -780,7 +782,7 @@ namespace SimRigBridge
                                     }
                                     if (ReferenceEquals(activeWs, ws)) activeWs = null;
                                 }
-                                catch { }
+                                catch (Exception wex) { LogDbg("WS_ERR: " + wex.ToString()); }
                             });
                             continue;
                         }
@@ -795,6 +797,7 @@ namespace SimRigBridge
             }) { IsBackground = true }.Start();
         }
 
+        static void LogDbg(string msg) { try { File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "ffb_debug.log"), $"{DateTime.Now:HH:mm:ss.fff} {msg}\n"); } catch { } }
         [STAThread]
         static void Main()
         {
