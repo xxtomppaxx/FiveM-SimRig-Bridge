@@ -666,22 +666,6 @@ namespace SimRigBridge
                                     var wsCtx = await ctx.AcceptWebSocketAsync(null);
                                     var ws = wsCtx.WebSocket;
                                     activeWs = ws;
-                                    _ = Task.Run(async () =>
-                                    {
-                                        try
-                                        {
-                                            while (ws.State == WebSocketState.Open && running && ReferenceEquals(activeWs, ws))
-                                            {
-                                                string[] cmds;
-                                                lock (pendingCmds) { cmds = pendingCmds.ToArray(); pendingCmds.Clear(); }
-                                                var respObj = new { active = true, steer = ReadAxis(cfg.Steer, true), throt = ReadAxis(cfg.Throt, false), brake = ReadAxis(cfg.Brake, false), clutch = ReadAxis(cfg.Clutch, false), hb = ReadAxis(cfg.Hb, false), cmds, cfg = new { gain = cfg.Gain, center = cfg.Center, spring = cfg.Spring, damper = cfg.Damper, minForce = cfg.MinForce, road = cfg.Road, steerAngle = cfg.SteerDeg, softlock = cfg.Softlock, invFfb = cfg.InvFfb, invSpring = cfg.InvSpring } };
-                                                byte[] outBuf = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(respObj));
-                                                await ws.SendAsync(new ArraySegment<byte>(outBuf), WebSocketMessageType.Text, true, CancellationToken.None);
-                                                await Task.Delay(8);
-                                            }
-                                        }
-                                        catch { }
-                                    });
                                     var buf = new byte[N4096];
                                     while (ws.State == WebSocketState.Open && running && ReferenceEquals(activeWs, ws))
                                     {
@@ -708,14 +692,12 @@ namespace SimRigBridge
                                             catch { }
                                             continue;
                                         }
-                                        TelemetryData d;
-                                        try { d = string.IsNullOrWhiteSpace(body) ? new TelemetryData() : (JsonSerializer.Deserialize<TelemetryData>(body) ?? new()); }
-                                        catch (Exception jex) { LogDbg("JSON_ERR: " + jex.Message + " | BODY: " + body); continue; }
+                                        var d = string.IsNullOrWhiteSpace(body) ? new TelemetryData() : (JsonSerializer.Deserialize<TelemetryData>(body) ?? new());
 
-                                        if (d.active)
+                                        if (d.active && !d.inAir)
                                         {
                                             lastTelemetryTick = Environment.TickCount64;
-                                            float airMult = d.inAir ? 0.15f : 1.0f; float g = (cfg.Gain / 100f) * airMult;
+                                            float g = cfg.Gain / 100f;
                                             float centerPct = cfg.Center / 100f;
                                             float springPct = cfg.Spring / 100f;
                                             float damperPct = cfg.Damper / 100f;
@@ -738,8 +720,8 @@ namespace SimRigBridge
                                             // 3) ConstantForce: kaarre-G-voimat + tienpinnan töyssyt ja luistovärinä
                                             float rawSteerCenter = ReadRawSteer();
                                             float absSteerCenter = Math.Abs(rawSteerCenter);
-                                            float minRamp = Math.Clamp((absSteerCenter - 0.007f) / 0.033f, 0f, 1f); float minBoost = minRamp * (cfg.MinForce / 100f) * 5200f * centerPct;
-                                            float gripLoad = Math.Clamp(1.25f - (d.skid * 0.45f), 0.30f, 1.0f); float centerSpring = (absSteerCenter > 0.006f) ? -Math.Sign(rawSteerCenter) * (minBoost + ((float)Math.Pow(absSteerCenter, 0.95) * 7800f * centerPct * (0.45f + 1.15f * speedNorm * gripLoad))) : 0f;
+                                            float minRamp = Math.Clamp((absSteerCenter - 0.002f) / 0.020f, 0f, 1f); float minBoost = minRamp * (cfg.MinForce / 100f) * 5200f * centerPct;
+                                            float gripLoad = Math.Clamp(1.25f - (d.skid * 0.45f), 0.30f, 1.0f); float centerSpring = (absSteerCenter > 0.002f) ? -Math.Sign(rawSteerCenter) * (minBoost + ((float)Math.Pow(absSteerCenter, 0.55) * 5200f * centerPct * (0.40f + 0.75f * speedNorm * gripLoad))) : 0f;
                                             float latForce = (-safeLat * (2400f + 1600f * speedNorm) * centerPct) + centerSpring;
                                             float skidVib = (d.skid > 1.2f) ? (float)Math.Sin(Environment.TickCount64 * 0.14) * Math.Min((d.skid - 1.2f) * 700f, 1500f) : 0f;
                                             float rpmVib = (d.speed < 3f) ? (float)Math.Sin(Environment.TickCount64 * 0.08 * (0.5f + d.rpm)) * 120f : 0f;
@@ -779,10 +761,15 @@ namespace SimRigBridge
                                             byte[] pkt = Encoding.UTF8.GetBytes(body);
                                             udp.Send(pkt, pkt.Length, "127.0.0.1", cfg.UdpPort);
                                         }
+                                        string[] cmds;
+                                        lock (pendingCmds) { cmds = pendingCmds.ToArray(); pendingCmds.Clear(); }
+                                        var respObj = new { active = true, steer = ReadAxis(cfg.Steer, true), throt = ReadAxis(cfg.Throt, false), brake = ReadAxis(cfg.Brake, false), clutch = ReadAxis(cfg.Clutch, false), hb = ReadAxis(cfg.Hb, false), cmds, cfg = new { gain = cfg.Gain, center = cfg.Center, spring = cfg.Spring, damper = cfg.Damper, minForce = cfg.MinForce, road = cfg.Road, steerAngle = cfg.SteerDeg, softlock = cfg.Softlock, invFfb = cfg.InvFfb, invSpring = cfg.InvSpring } };
+                                        byte[] outBuf = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(respObj));
+                                        await ws.SendAsync(new ArraySegment<byte>(outBuf), WebSocketMessageType.Text, true, CancellationToken.None);
                                     }
                                     if (ReferenceEquals(activeWs, ws)) activeWs = null;
                                 }
-                                catch (Exception wex) { LogDbg("WS_ERR: " + wex.ToString()); }
+                                catch { }
                             });
                             continue;
                         }
@@ -797,7 +784,6 @@ namespace SimRigBridge
             }) { IsBackground = true }.Start();
         }
 
-        static void LogDbg(string msg) { try { File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "ffb_debug.log"), $"{DateTime.Now:HH:mm:ss.fff} {msg}\n"); } catch { } }
         [STAThread]
         static void Main()
         {
