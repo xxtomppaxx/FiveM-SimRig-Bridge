@@ -1,3 +1,4 @@
+local function num(x) x=tonumber(x) or 0.0; return (x==x and x~=math.huge and x~=-math.huge) and x or 0.0 end
 SetNuiFocus(false, false)
 local steerMult = 2.45
 RegisterNUICallback("steer_cfg", function(d, cb) if d.deg then steerMult = 2.45 * (900.0 / math.max(180.0, tonumber(d.deg))) end cb("ok") end)
@@ -85,13 +86,13 @@ CreateThread(function()
             if now - lastTel >= 16 then
                 lastTel = now
                 local vel, fwd = GetEntityVelocity(v), GetEntityForwardVector(v)
-                local w0,w1,w2,w3 = (tonumber(GetVehicleWheelSuspensionCompression(v,0)) or 0.0), (tonumber(GetVehicleWheelSuspensionCompression(v,1)) or 0.0), (tonumber(GetVehicleWheelSuspensionCompression(v,2)) or 0.0), (tonumber(GetVehicleWheelSuspensionCompression(v,3)) or 0.0)
+                local w0,w1,w2,w3 = num(GetVehicleWheelSuspensionCompression(v,0)), num(GetVehicleWheelSuspensionCompression(v,1)), num(GetVehicleWheelSuspensionCompression(v,2)), num(GetVehicleWheelSuspensionCompression(v,3))
                 local dSum = math.abs(w0-c0) + math.abs(w1-c1) + math.abs(w2-c2) + math.abs(w3-c3)
                 c0,c1,c2,c3 = w0,w1,w2,w3
-                local bumpVal = math.min(1.0, dSum * 14.0)
-                SendNUIMessage({type="telemetry", active=true, speed=GetEntitySpeed(v), lateral=(vel.x*fwd.y)+(vel.y*-fwd.x), steer=GetVehicleSteeringAngle(v), rpm=GetVehicleCurrentRpm(v), gear=GetVehicleCurrentGear(v), skid=GetVehicleWheelTractionVectorLength(v,0)+GetVehicleWheelTractionVectorLength(v,2), inAir=IsEntityInAir(v), bump=bumpVal})
+                local suspBump = (dSum > 0.008) and math.min(0.85, dSum * 24.0) or 0.0; local m0, m1 = GetVehicleWheelSurfaceMaterial(v, 0), GetVehicleWheelSurfaceMaterial(v, 1); local onCurb = (m0 == 64 or m0 == 65 or m1 == 64 or m1 == 65 or m0 ~= m1); local bumpVal = math.max(-1.0, math.min(1.0, suspBump + (onCurb and (math.sin(now * 0.45) * 0.65) or 0.0)))
+                SendNUIMessage({type="telemetry", active=true, speed=num(GetEntitySpeed(v)), lateral=num((vel.x*fwd.y)+(vel.y*-fwd.x)), steer=num(GetVehicleSteeringAngle(v)), rpm=num(GetVehicleCurrentRpm(v)), gear=num(GetVehicleCurrentGear(v)), skid=num(GetVehicleWheelTractionVectorLength(v,0))+num(GetVehicleWheelTractionVectorLength(v,2)), inAir=IsEntityInAir(v), bump=num(bumpVal)})
             end
             Wait(0)
-        else lastVeh = 0; manualMode = false; SendNUIMessage({type="telemetry", active=false}); Wait(250) end
+        else lastVeh = 0; SendNUIMessage({type="telemetry", active=false}); Wait(250) end
     end
 end)

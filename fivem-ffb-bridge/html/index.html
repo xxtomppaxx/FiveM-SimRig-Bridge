@@ -30,18 +30,18 @@ button{background:#2563eb;color:#fff;border:none;padding:6px 14px;border-radius:
 <div style="width:8px;height:44px;background:#1e293b;border-radius:3px;position:relative"><div id="bh" style="position:absolute;bottom:0;width:100%;height:0%;background:#f59e0b"></div></div>
 </div>
 <script>
-let ws=null,synced=false,busy=false,pendingCmds=[];
+let ws=null,synced=false,busy=0,lastSend=0,lastRx=0,pendingCmds=[];
 const ids=["gain","center","spring","damper","minForce","road","steerAngle","softlock"];
 function updLbl(){ids.forEach(k=>document.getElementById("v_"+k).textContent=document.getElementById(k).value+(k==="steerAngle"?"°":"%"))}
 function conn(){
   if(ws&&(ws.readyState===0||ws.readyState===1))return;
   try{ws=new WebSocket("ws://127.0.0.1:8765/")}catch{return}
-  ws.onopen=()=>{const s=document.getElementById("st");s.textContent="Bridge: OK";s.className="st ok"};
+  ws.onopen=()=>{lastRx=Date.now();lastRx=Date.now();const s=document.getElementById("st");s.textContent="Bridge: OK";s.className="st ok"};
   ws.onclose=()=>{const s=document.getElementById("st");s.textContent="Bridge: Ei yhteyttä";s.className="st";synced=false;busy=false;setTimeout(conn,1500)};
   ws.onerror=()=>{try{ws.close()}catch{}};
   ws.onmessage=ev=>{
     try{
-      const d=JSON.parse(ev.data);
+      lastRx=Date.now();lastRx=Date.now();const d=JSON.parse(ev.data);
       if(d.throt!==undefined){
         document.getElementById("bt").style.height=(d.throt*100)+"%";
         document.getElementById("bb").style.height=(d.brake*100)+"%";
@@ -58,10 +58,10 @@ function conn(){
         document.getElementById("invSpring").checked=!!d.cfg.invSpring;
         updLbl();
       }
-      if(!busy){
-        busy=true;
+      const now=Date.now();if((!busy||now-busy>150)&&now-lastSend>=8){lastSend=now;
+        busy=Date.now();const ac=new AbortController();setTimeout(()=>ac.abort(),140);
         if(pendingCmds.length){d.cmds=pendingCmds;pendingCmds=[];}
-        fetch(`https://${GetParentResourceName()}/input`,{method:"POST",body:JSON.stringify(d)}).finally(()=>{busy=false});
+        fetch(`https://${GetParentResourceName()}/input`,{method:"POST",body:JSON.stringify(d),signal:ac.signal}).catch(()=>{}).finally(()=>{busy=0});
       }
     }catch{}
   };
@@ -84,5 +84,5 @@ window.addEventListener("message",e=>{
   if(e.data?.type==="ui"){document.getElementById("box").style.display=e.data.open?"block":"none";if(e.data.open)synced=false}
   if(e.data?.type==="telemetry"){conn();if(ws&&ws.readyState===1)ws.send(JSON.stringify(e.data))}
 });
-conn();
+setInterval(()=>{if(ws&&ws.readyState===1&&lastRx>0&&Date.now()-lastRx>500){try{ws.close()}catch{}}conn()},500);conn();
 </script></body></html>
