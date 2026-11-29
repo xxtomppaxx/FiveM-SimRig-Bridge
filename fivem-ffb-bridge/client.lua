@@ -113,11 +113,31 @@ CreateThread(function()
             if now - lastTel >= 16 then
                 lastTel = now
                 local vel, fwd = GetEntityVelocity(v), GetEntityForwardVector(v)
+                local spd = GetEntitySpeed(v)
                 local w0,w1,w2,w3 = num(GetVehicleWheelSuspensionCompression(v,0)), num(GetVehicleWheelSuspensionCompression(v,1)), num(GetVehicleWheelSuspensionCompression(v,2)), num(GetVehicleWheelSuspensionCompression(v,3))
-                local dSum = math.abs(w0-c0) + math.abs(w1-c1) + math.abs(w2-c2) + math.abs(w3-c3)
-                c0,c1,c2,c3 = w0,w1,w2,w3
-                local suspBump = (dSum > 0.008) and math.min(0.85, dSum * 24.0) or 0.0; local m0, m1 = GetVehicleWheelSurfaceMaterial(v, 0), GetVehicleWheelSurfaceMaterial(v, 1); local onCurb = (m0 == 64 or m0 == 65 or m1 == 64 or m1 == 65 or m0 ~= m1); local bumpVal = math.max(-1.0, math.min(1.0, suspBump + (onCurb and (math.sin(now * 0.45) * 0.65) or 0.0)))
-                SendNUIMessage({type="telemetry", active=true, speed=num(GetEntitySpeed(v)), lateral=num((vel.x*fwd.y)+(vel.y*-fwd.x)), steer=num(GetVehicleSteeringAngle(v)), rpm=num(GetVehicleCurrentRpm(v)), gear=num(GetVehicleCurrentGear(v)), skid=num(GetVehicleWheelTractionVectorLength(v,0))+num(GetVehicleWheelTractionVectorLength(v,2)), inAir=IsEntityInAir(v), bump=num(bumpVal)})
+                local d0, d1, d2, d3 = (w0 - c0), (w1 - c1), (w2 - c2), (w3 - c3)
+                c0, c1, c2, c3 = w0, w1, w2, w3
+                local svZ = GetEntitySpeedVector(v, true).z; local roll = GetEntityRoll(v); local dRoll = roll - (prevRoll or roll); prevRoll = roll; local bumpPulse = math.sin(now * 0.35); local fLoad = math.max(-0.5, math.min(0.5, (math.abs(svZ) * 0.45 + (math.abs(d0)+math.abs(d1)+math.abs(d2)+math.abs(d3)) * 12.0) * bumpPulse));
+                local fDiff = math.max(-0.5, math.min(0.5, ((d0 - d1) + (d2 - d3)) * 28.0 + dRoll * 0.25));
+                local m0, m1, m2, m3 = GetVehicleWheelSurfaceMaterial(v, 0), GetVehicleWheelSurfaceMaterial(v, 1), GetVehicleWheelSurfaceMaterial(v, 2), GetVehicleWheelSurfaceMaterial(v, 3)
+                local curb = 0.0
+                if m0 == 64 or m0 == 65 or m1 == 64 or m1 == 65 or m2 == 64 or m2 == 65 or m3 == 64 or m3 == 65 then
+                    curb = 1.0
+                elseif m0 ~= m1 or m2 ~= m3 then
+                    local side = (m0 ~= m1) and 1.0 or -1.0
+                    curb = 1.0
+                end
+                local skidF = (num(GetVehicleWheelTractionVectorLength(v, 0)) + num(GetVehicleWheelTractionVectorLength(v, 1))) * 0.5
+                local skidR = (num(GetVehicleWheelTractionVectorLength(v, 2)) + num(GetVehicleWheelTractionVectorLength(v, 3))) * 0.5
+                local velX, velY, fwdX, fwdY = vel.x, vel.y, fwd.x, fwd.y
+                local speedMag = math.sqrt(velX*velX + velY*velY)
+                local slip = 0.0
+                if speedMag > 1.0 then
+                    local dot = math.max(-1.0, math.min(1.0, (fwdX*velX + fwdY*velY) / speedMag))
+                    slip = math.acos(dot)
+                    if (fwdX*velY - fwdY*velX) < 0 then slip = -slip end
+                end
+                SendNUIMessage({type="telemetry", active=true, speed=num(spd), lateral=num((velX*fwdY)+(velY*-fwdX)), steer=num(GetVehicleSteeringAngle(v)), rpm=num(GetVehicleCurrentRpm(v)), gear=num(GetVehicleCurrentGear(v)), skidF=num(skidF), skidR=num(skidR), slip=num(slip), fLoad=num(fLoad), fDiff=num(fDiff), curb=num(curb), inAir=IsEntityInAir(v)})
             end
             Wait(0)
         else lastVeh = 0; SendNUIMessage({type="telemetry", active=false}); Wait(250) end
