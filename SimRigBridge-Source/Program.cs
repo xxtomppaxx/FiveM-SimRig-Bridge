@@ -666,6 +666,22 @@ namespace SimRigBridge
                                     var wsCtx = await ctx.AcceptWebSocketAsync(null);
                                     var ws = wsCtx.WebSocket;
                                     activeWs = ws;
+                                    _ = Task.Run(async () =>
+                                    {
+                                        try
+                                        {
+                                            while (ws.State == WebSocketState.Open && running && ReferenceEquals(activeWs, ws))
+                                            {
+                                                string[] cmds;
+                                                lock (pendingCmds) { cmds = pendingCmds.ToArray(); pendingCmds.Clear(); }
+                                                var respObj = new { active = true, steer = ReadAxis(cfg.Steer, true), throt = ReadAxis(cfg.Throt, false), brake = ReadAxis(cfg.Brake, false), clutch = ReadAxis(cfg.Clutch, false), hb = ReadAxis(cfg.Hb, false), cmds, cfg = new { gain = cfg.Gain, center = cfg.Center, spring = cfg.Spring, damper = cfg.Damper, minForce = cfg.MinForce, road = cfg.Road, steerAngle = cfg.SteerDeg, softlock = cfg.Softlock, invFfb = cfg.InvFfb, invSpring = cfg.InvSpring } };
+                                                byte[] outBuf = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(respObj));
+                                                await ws.SendAsync(new ArraySegment<byte>(outBuf), WebSocketMessageType.Text, true, CancellationToken.None);
+                                                await Task.Delay(8);
+                                            }
+                                        }
+                                        catch { }
+                                    });
                                     var buf = new byte[N4096];
                                     while (ws.State == WebSocketState.Open && running && ReferenceEquals(activeWs, ws))
                                     {
@@ -761,11 +777,6 @@ namespace SimRigBridge
                                             byte[] pkt = Encoding.UTF8.GetBytes(body);
                                             udp.Send(pkt, pkt.Length, "127.0.0.1", cfg.UdpPort);
                                         }
-                                        string[] cmds;
-                                        lock (pendingCmds) { cmds = pendingCmds.ToArray(); pendingCmds.Clear(); }
-                                        var respObj = new { active = true, steer = ReadAxis(cfg.Steer, true), throt = ReadAxis(cfg.Throt, false), brake = ReadAxis(cfg.Brake, false), clutch = ReadAxis(cfg.Clutch, false), hb = ReadAxis(cfg.Hb, false), cmds, cfg = new { gain = cfg.Gain, center = cfg.Center, spring = cfg.Spring, damper = cfg.Damper, minForce = cfg.MinForce, road = cfg.Road, steerAngle = cfg.SteerDeg, softlock = cfg.Softlock, invFfb = cfg.InvFfb, invSpring = cfg.InvSpring } };
-                                        byte[] outBuf = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(respObj));
-                                        await ws.SendAsync(new ArraySegment<byte>(outBuf), WebSocketMessageType.Text, true, CancellationToken.None);
                                     }
                                     if (ReferenceEquals(activeWs, ws)) activeWs = null;
                                 }
